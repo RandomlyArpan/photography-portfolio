@@ -24,6 +24,7 @@ a.ig:hover{color:var(--gold)}
 #drop{display:block;background:var(--soft);border:1px solid transparent;border-radius:16px;padding:28px;text-align:center;margin-bottom:32px;cursor:pointer}
 #drop:hover,#drop.over{border-color:var(--gold)}
 #grid{columns:4 250px;column-gap:14px}
+@media(max-width:600px){#grid{columns:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}#grid figure{margin:0;min-width:0}#grid figure img{aspect-ratio:1;object-fit:cover}}
 figure{break-inside:avoid;margin:0 0 14px}
 figure img{display:block;width:100%;border-radius:10px;cursor:zoom-in}
 figcaption{font-size:14px;color:var(--muted);padding:6px 2px;overflow-wrap:anywhere}
@@ -100,7 +101,7 @@ function render(){
   $('empty').hidden=photos.length>0||owner;
   photos.forEach((p,i)=>{
     const f=document.createElement('figure'),img=document.createElement('img'),c=document.createElement('figcaption');
-    img.src=src(p);img.alt=p.caption||'Photo '+(i+1);img.loading='lazy';img.tabIndex=0;
+    img.src=src(p);img.alt=p.caption||'Photo '+(i+1);img.loading=i<4?'eager':'lazy';img.decoding='async';if(i===0)img.fetchPriority='high';img.tabIndex=0;
     img.onclick=()=>open(i);
     img.onkeydown=e=>{if(e.key==='Enter')open(i)};
     c.textContent=p.caption||'';
@@ -146,19 +147,57 @@ $('next').onclick=()=>open(current+1);
 $('close').onclick=()=>$('viewer').close();
 $('viewer').onkeydown=e=>{if(e.key==='ArrowLeft')open(current-1);if(e.key==='ArrowRight')open(current+1)};
 
+async function compress(file){
+  // Preserve animated GIFs rather than flattening them into still images.
+  if(file.type==='image/gif'){
+    if(file.size>10485760)throw new Error('GIF exceeds 10 MB');
+    return file;
+  }
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('Unsupported image format');
+  const url=URL.createObjectURL(file);
+  try{
+    const img=new Image();img.src=url;await img.decode();
+    let scale=Math.min(1,2560/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');
+    for(let attempt=0;attempt<8;attempt++){
+      canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+      canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      for(const quality of [.88,.80,.72,.64]){
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));
+        if(blob&&blob.size<=1000000){
+          if(file.size<=blob.size&&Math.max(img.naturalWidth,img.naturalHeight)<=2560)return file;
+          return blob;
+        }
+      }
+      scale*=.8;
+    }
+    throw new Error('Could not compress image');
+  }finally{URL.revokeObjectURL(url)}
+}
+let uploading=false;
 async function upload(files){
+  if(uploading||!owner)return;
+  uploading=true;
   const list=[...files].filter(f=>f.type.startsWith('image/'));
   let next=photos.reduce((m,p)=>Math.max(m,p.position+1),0),failed=0;
-  for(let i=0;i<list.length;i++){
-    say('Uploading '+(i+1)+' of '+list.length+'…');
-    try{
-      const path=crypto.randomUUID()+'.'+list[i].type.split('/')[1].split('+')[0];
-      await ok(bucket().upload(path,list[i]));
-      await ok(table().insert({path,position:next++}));
-    }catch(e){failed++}
-  }
-  await load();
-  say(failed?failed+' photo(s) failed. Use JPG, PNG, GIF or WebP under 10 MB.':'');
+  try{
+    for(let i=0;i<list.length;i++){
+      say('Compressing '+(i+1)+' of '+list.length+'…');
+      try{
+        const image=await compress(list[i]);
+        const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[image.type];
+        if(!ext||image.size>10485760)throw new Error('Unsupported image');
+        const path=crypto.randomUUID()+'.'+ext;
+        say('Uploading '+(i+1)+' of '+list.length+'…');
+        await ok(bucket().upload(path,image,{contentType:image.type,cacheControl:'31536000'}));
+        try{await ok(table().insert({path,position:next++}))}
+        catch(e){await bucket().remove([path]);throw e}
+      }catch(e){failed++}
+    }
+    await load();
+    if(failed)say(failed+' photo(s) failed. Use JPG, PNG, WebP or GIF (GIF under 10 MB).');
+  }finally{uploading=false}
 }
 const drop=$('drop');
 drop.onkeydown=e=>{if(e.key==='Enter')$('file').click()};
@@ -180,7 +219,7 @@ $('form').onsubmit=async e=>{
   $('lerr').textContent=error?error.message:'';
   if(!error){$('login').close();$('form').reset()}
 };
-sb.auth.onAuthStateChange((e,session)=>setOwner(!!session));
+sb.auth.onAuthStateChange((e,session)=>setOwner(session?.user?.id==='63deae76-891e-4d40-8bad-12710c8a4729'));
 load();
 </script>
 </body>
