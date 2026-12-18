@@ -14,7 +14,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.5 Manrope,sans-serif;min-height:100vh}
 /* Fixed editorial wordmark. The gallery is a separate scrolling layer. */
-#wordmark{position:fixed;inset:0;z-index:0;display:grid;place-items:center;overflow:hidden;pointer-events:none;user-select:none;color:var(--wordmark)}
+/* Use the stable small viewport, not the dynamic height changed by mobile browser chrome. */
+#wordmark{position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;height:100svh;z-index:0;display:grid;place-items:center;overflow:hidden;pointer-events:none;user-select:none;color:var(--wordmark)}
 #wordmark h1{position:absolute;left:50%;top:50%;margin:0;white-space:nowrap;width:max-content;font-family:"Ayer Poster","Bodoni Moda",Didot,"Bodoni MT",Georgia,serif;font-size:clamp(110px,25vw,480px);font-weight:500;font-optical-sizing:auto;line-height:.93;letter-spacing:-.065em;transform-origin:center;transform:translate(-50%,-50%) scale(var(--brand-x,.64),var(--brand-y,.95));text-align:center}
 main{position:relative;z-index:1;width:min(86vw,1680px);margin:0 auto;padding:clamp(38px,8vh,104px) 0 calc(130px + env(safe-area-inset-bottom,0px));min-height:100svh}
 #site-dock{position:fixed;z-index:10;bottom:max(20px,calc(env(safe-area-inset-bottom,0px) + 12px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;width:max-content;max-width:calc(100vw - 24px);padding:5px;border:1px solid var(--glass-edge);border-radius:999px;background:var(--glass-fill);box-shadow:inset 0 1px 1px #ffffff2b,0 8px 32px var(--glass-shadow);backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%)}
@@ -127,19 +128,34 @@ const ok=async q=>{const r=await q;if(r.error)throw r.error;return r.data};
 const $=id=>document.getElementById(id);
 // Fit the actual wordmark to the viewport without changing its fixed position.
 const brand=$('wordmark').querySelector('h1');
+let lastBrandSize='';
 function fitBrand(){
   const layer=$('wordmark'),w=layer.clientWidth,h=layer.clientHeight;
   const naturalW=brand.offsetWidth,naturalH=brand.offsetHeight;
   if(!w||!h||!naturalW||!naturalH)return;
+  const sizeKey=[w,h,naturalW,naturalH].join(':');
+  if(sizeKey===lastBrandSize)return;
+  lastBrandSize=sizeKey;
   const mobile=w<=760;
   const targetW=w*(mobile ? .94 : .91);
   const targetH=Math.min(h*(mobile ? .19 : .43),w*.29);
   brand.style.setProperty('--brand-x',String(targetW/naturalW));
   brand.style.setProperty('--brand-y',String(targetH/naturalH));
 }
-fitBrand();
-window.addEventListener('resize',fitBrand);
-if(window.visualViewport)window.visualViewport.addEventListener('resize',fitBrand);
+const brandLayer=$('wordmark');
+let legacyBrandWidth=0;
+function syncBrandViewport(){
+  if(!CSS.supports('height','100svh')){
+    const w=document.documentElement.clientWidth;
+    if(w!==legacyBrandWidth||!matchMedia('(pointer:coarse)').matches){
+      brandLayer.style.height=window.innerHeight+'px';
+      legacyBrandWidth=w;
+    }
+  }
+  fitBrand();
+}
+syncBrandViewport();
+window.addEventListener('resize',syncBrandViewport);
 if(document.fonts){document.fonts.ready.then(fitBrand);document.fonts.addEventListener?.('loadingdone',fitBrand);}
 let owner=false,photos=[],current=0,dragId=null;
 const say=t=>{$('status').textContent=t;$('status').hidden=!t};
