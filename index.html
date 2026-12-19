@@ -17,6 +17,17 @@ body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.5 Manrope,sa
 /* Use the stable small viewport, not the dynamic height changed by mobile browser chrome. */
 #wordmark{position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;height:100svh;z-index:0;display:grid;place-items:center;overflow:hidden;pointer-events:none;user-select:none;color:var(--wordmark)}
 #wordmark h1{position:absolute;left:50%;top:50%;margin:0;white-space:nowrap;width:max-content;font-family:"Ayer Poster","Bodoni Moda",Didot,"Bodoni MT",Georgia,serif;font-size:clamp(110px,25vw,480px);font-weight:500;font-optical-sizing:auto;line-height:.93;letter-spacing:-.065em;transform-origin:center;transform:translate(-50%,-50%) scale(var(--brand-x,.64),var(--brand-y,.95));text-align:center}
+/* Keep phone scrolling inside the gallery rather than on the document.
+   The wordmark lives outside the scroller, so mobile toolbar transitions
+   cannot move it along with the scrolling document. */
+#page-scroll{position:relative;z-index:1}
+@media(max-width:760px),(pointer:coarse) and (max-width:1100px){
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+  body{min-height:0}
+  #wordmark{position:absolute;top:0;left:0;right:0;bottom:auto;height:100vh;height:100svh;transform:translateZ(0)}
+  #page-scroll{position:fixed;inset:0;height:100%;height:100dvh;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #page-scroll::-webkit-scrollbar{display:none}
+}
 main{position:relative;z-index:1;width:min(86vw,1680px);margin:0 auto;padding:clamp(38px,8vh,104px) 0 calc(130px + env(safe-area-inset-bottom,0px));min-height:100svh}
 /* Introductory portrait: a small editorial panel, separate from the gallery. */
 .about-hero{position:relative;isolation:isolate;display:flex;align-items:center;overflow:hidden;width:min(100%,920px);min-height:246px;margin:0 auto clamp(52px,8vw,112px);border-radius:12px;background:#151317;color:#fff;border:1px solid #ffffff12;box-shadow:0 10px 36px rgba(164,16,57,.19),0 0 24px rgba(213,76,116,.12)}
@@ -118,6 +129,7 @@ dialog::backdrop{background:#000b}
   <summary id="owner-toggle" aria-label="Site options"><span aria-hidden="true">···</span></summary>
   <div class="owner-panel"><button type="button" class="btn" id="admin">Admin login</button></div>
 </details>
+<div id="page-scroll">
 <main aria-label="Photography gallery">
 <section class="about-hero" aria-label="About Arpan Singh">
   <img class="about-portrait" src="./about.webp" alt="Arpan Singh holding a camera at an event" width="2048" height="1152" decoding="async" fetchpriority="high">
@@ -130,6 +142,7 @@ dialog::backdrop{background:#000b}
 <div id="grid"></div>
 <p id="empty" hidden>No photos yet. Check back soon.</p>
 </main>
+</div>
 <dialog id="login" aria-label="Admin sign in"><form id="form"><input id="email" type="email" placeholder="Email" required><input id="pass" type="password" placeholder="Password" required><p id="lerr" role="alert"></p><button class="btn">Sign in</button> <button class="btn" type="button" id="cancel">Cancel</button></form></dialog>
 <dialog id="viewer" aria-label="Photo viewer" aria-describedby="viewer-help">
 <div class="viewer-shade"></div>
@@ -153,6 +166,13 @@ const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const table=()=>sb.from('photos'),bucket=()=>sb.storage.from('photos');
 const ok=async q=>{const r=await q;if(r.error)throw r.error;return r.data};
 const $=id=>document.getElementById(id);
+const galleryScroll=$('page-scroll');
+const mobileScroll=matchMedia('(max-width:760px), (pointer:coarse) and (max-width:1100px)');
+function scrollGalleryBy(dy){
+  if(mobileScroll.matches)galleryScroll.scrollBy(0,dy);
+  else window.scrollBy(0,dy);
+}
+function scrollViewportHeight(){return mobileScroll.matches?galleryScroll.clientHeight:innerHeight}
 // Fit the actual wordmark to the viewport without changing its fixed position.
 const brand=$('wordmark').querySelector('h1');
 let lastBrandSize='';
@@ -247,7 +267,7 @@ function dragHandle(p,f){
       const next=document.elementFromPoint(x,y)?.closest('figure[data-index]');
       if(next!==target){target?.classList.remove('drop-target');target=next;target?.classList.add('drop-target')}
     };
-    const scroll=()=>{const edge=70;const dy=y<edge?-12:y>innerHeight-edge?12:0;if(dy){window.scrollBy(0,dy);highlight()}frame=requestAnimationFrame(scroll)};
+    const scroll=()=>{const edge=70;const dy=y<edge?-12:y>scrollViewportHeight()-edge?12:0;if(dy){scrollGalleryBy(dy);highlight()}frame=requestAnimationFrame(scroll)};
     frame=requestAnimationFrame(scroll);
     h.onpointermove=ev=>{x=ev.clientX;y=ev.clientY;highlight()};
     const finish=ev=>{
@@ -304,7 +324,7 @@ function render(){
 // Shared-element viewer and image-only zoom.
 const viewer=$('viewer'),stage=$('stage'),vimg=$('vimg');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let zoom=1,panX=0,panY=0,baseW=0,baseH=0,viewerBusy=false,opening=false,viewerAnim=null,returnFocus=null,oldOverflow='',oldGutter='',viewId=null;
+let zoom=1,panX=0,panY=0,baseW=0,baseH=0,viewerBusy=false,opening=false,viewerAnim=null,returnFocus=null,oldOverflow='',oldGutter='',oldGalleryOverflow='',viewId=null;
 const pointers=new Map();
 let gesture=null,lastTap=null,blockTap=false;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
@@ -355,7 +375,10 @@ async function open(i){
   if(first){
     viewerBusy=true;opening=true;returnFocus=thumb||document.activeElement;
     oldOverflow=document.body.style.overflow;oldGutter=document.documentElement.style.scrollbarGutter;
-    document.documentElement.style.scrollbarGutter='stable';document.body.style.overflow='hidden';
+    oldGalleryOverflow=galleryScroll.style.overflowY;
+    if(mobileScroll.matches)galleryScroll.style.overflowY='hidden';
+    else document.documentElement.style.scrollbarGutter='stable';
+    document.body.style.overflow='hidden';
     viewer.showModal();viewer.classList.add('is-transitioning');
   }else viewerAnim?.cancel();
   vimg.alt=p.caption||'Photo';$('vcap').textContent=p.caption||'';
@@ -384,7 +407,7 @@ async function closeViewer(){
   viewer.classList.add('is-transitioning');viewer.classList.remove('is-visible');
   await animatePhoto(visibleRect(rect)?[{transform:start,opacity:1},{transform:targetTransform(rect),opacity:1}]:[{transform:start,opacity:1},{transform:transform(0,0,.96),opacity:0}],260);
   viewer.close();viewer.classList.remove('is-transitioning','is-visible');
-  document.body.style.overflow=oldOverflow;document.documentElement.style.scrollbarGutter=oldGutter;
+  document.body.style.overflow=oldOverflow;document.documentElement.style.scrollbarGutter=oldGutter;galleryScroll.style.overflowY=oldGalleryOverflow;
   if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});
   viewerBusy=false;
 }
