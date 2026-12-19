@@ -18,6 +18,22 @@ body{margin:0;background:var(--bg);color:var(--ink);font:300 16px/1.5 Manrope,sa
 #wordmark{position:fixed;top:0;left:0;right:0;bottom:auto;height:100vh;height:100svh;z-index:0;display:grid;place-items:center;overflow:hidden;pointer-events:none;user-select:none;color:var(--wordmark)}
 #wordmark h1{position:absolute;left:50%;top:50%;margin:0;white-space:nowrap;width:max-content;font-family:"Ayer Poster","Bodoni Moda",Didot,"Bodoni MT",Georgia,serif;font-size:clamp(110px,25vw,480px);font-weight:500;font-optical-sizing:auto;line-height:.93;letter-spacing:-.065em;transform-origin:center;transform:translate(-50%,-50%) scale(var(--brand-x,.64),var(--brand-y,.95));text-align:center}
 main{position:relative;z-index:1;width:min(86vw,1680px);margin:0 auto;padding:clamp(38px,8vh,104px) 0 calc(130px + env(safe-area-inset-bottom,0px));min-height:100svh}
+/* Introductory portrait: a small editorial panel, separate from the gallery. */
+.about-hero{position:relative;isolation:isolate;display:flex;align-items:center;overflow:hidden;width:min(100%,920px);min-height:246px;margin:0 auto clamp(52px,8vw,112px);border-radius:12px;background:#151317;color:#fff;border:1px solid #ffffff12}
+.about-portrait{position:absolute;inset:0 0 0 auto;width:70%;height:100%;object-fit:cover;object-position:66% 42%;z-index:0;display:block}
+.about-hero::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(90deg,#151317 0%,#151317 30%,rgba(21,19,23,.98) 39%,rgba(21,19,23,.83) 49%,rgba(21,19,23,.24) 65%,transparent 82%)}
+.about-copy{position:relative;z-index:2;width:53%;padding:clamp(24px,3.8vw,43px);margin:0}
+.about-copy::before{content:"";display:block;width:28px;height:2px;border-radius:3px;background:#d54c74;margin-bottom:17px}
+.about-copy p{margin:0;color:#f7f4f5;font-size:clamp(14px,1.30vw,17px);font-weight:500;line-height:1.68;letter-spacing:-.015em;text-wrap:pretty}
+@media(max-width:760px){
+  .about-hero{display:block;width:min(100%,480px);min-height:0;margin-bottom:clamp(44px,9vw,76px);border-radius:12px}
+  .about-portrait{position:relative;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center 42%}
+  .about-hero::after{inset:0 0 auto;height:auto;aspect-ratio:16/9;background:linear-gradient(180deg,transparent 60%,rgba(21,19,23,.25) 77%,#151317 100%)}
+  .about-copy{width:100%;margin-top:-13px;padding:9px 20px 24px}
+  .about-copy::before{width:22px;margin-bottom:12px}
+  .about-copy p{font-size:13.5px;line-height:1.62}
+}
+
 #site-dock{position:fixed;z-index:10;bottom:max(20px,calc(env(safe-area-inset-bottom,0px) + 12px));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;width:max-content;max-width:calc(100vw - 24px);padding:5px;border:1px solid var(--glass-edge);border-radius:999px;background:var(--glass-fill);box-shadow:inset 0 1px 1px #ffffff2b,0 8px 32px var(--glass-shadow);backdrop-filter:blur(24px) saturate(170%);-webkit-backdrop-filter:blur(24px) saturate(170%)}
 #site-dock a.ig{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 15px;color:var(--ink);text-decoration:none;font-size:13px;font-weight:500;border-radius:999px;transition:background .2s,color .2s}
 #site-dock a.ig svg{color:var(--gold);flex-shrink:0}
@@ -98,6 +114,12 @@ dialog::backdrop{background:#000b}
   <div class="owner-panel"><button type="button" class="btn" id="admin">Admin login</button></div>
 </details>
 <main aria-label="Photography gallery">
+<section class="about-hero" aria-label="About Arpan Singh">
+  <img class="about-portrait" src="./about.webp" alt="Arpan Singh holding a camera at an event" width="2048" height="1152" decoding="async" fetchpriority="high">
+  <div class="about-copy">
+    <p>I'm Arpan Singh, a photographer and visual storyteller based in India. Drawn to the little details, candid moments, and stories that often go unnoticed. This is a collection of the world through my lens.</p>
+  </div>
+</section>
 <label id="drop" hidden tabindex="0">Drop photos here or tap to choose<input id="file" type="file" accept="image/*" multiple hidden></label>
 <p id="status" role="status">Loading photos…</p>
 <div id="grid"></div>
